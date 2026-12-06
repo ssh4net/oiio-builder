@@ -7,7 +7,7 @@ from subprocess import CalledProcessError
 
 from ..runner import run
 
-STAMP_REVISION = "2"
+STAMP_REVISION = "3"
 
 
 def enabled(builder, _repo) -> bool:
@@ -81,7 +81,27 @@ endif()
   else()
 '''), (
         "endif()\n\nif(OIDN_DEVICE_HIP)",
-        "  endif() # shared CUDA external project\nendif()\n\nif(OIDN_DEVICE_HIP)")],
+        "  endif() # shared CUDA external project\nendif()\n\nif(OIDN_DEVICE_HIP)"), (
+        "  ExternalProject_Add(OpenImageDenoise_device_hip\n",
+        '''  # The HIP plugin links to the main C++ core across a C++ ABI boundary.
+  string(REGEX MATCH "-stdlib=[^ ]+" _hip_stdlib "${CMAKE_CXX_FLAGS}")
+  ExternalProject_Add(OpenImageDenoise_device_hip
+'''), (
+        "      -DCMAKE_CXX_COMPILER:FILEPATH=${OIDN_DEVICE_HIP_COMPILER}\n",
+        '''      -DCMAKE_CXX_COMPILER:FILEPATH=${OIDN_DEVICE_HIP_COMPILER}
+      -DCMAKE_CXX_FLAGS_INIT:STRING=${_hip_stdlib}
+      -DOIDN_HIP_GPU_TARGETS:STRING=${OIDN_HIP_GPU_TARGETS}
+'''), (
+        "      -DOIDN_LIBRARY_NAME:STRING=${OIDN_LIBRARY_NAME}\n",
+        '''      -DOIDN_LIBRARY_NAME:STRING=${OIDN_LIBRARY_NAME}
+      -DOIDN_LIBRARY_VERSIONED:BOOL=${OIDN_LIBRARY_VERSIONED}
+''')],
+    "devices/hip/CMakeLists.txt": [(
+        'set(AMDGPU_TARGETS ${GPU_TARGETS} CACHE INTERNAL "")',
+        '''if(OIDN_HIP_GPU_TARGETS)
+  set(GPU_TARGETS "${OIDN_HIP_GPU_TARGETS}" CACHE INTERNAL "")
+endif()
+set(AMDGPU_TARGETS ${GPU_TARGETS} CACHE INTERNAL "")''')],
     "devices/cuda/CMakeLists.txt": [(
         "find_package(CUDAToolkit 12.8 REQUIRED)",
         '''if(OIDN_STATIC_CUDA AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|amd64" AND
@@ -150,7 +170,7 @@ def patch_source(builder, src_dir: Path) -> None:
             if new in text:
                 continue
             if text.count(old) != 1:
-                raise RuntimeError(f"OIDN v2.5.1 static CUDA patch no longer matches {path}")
+                raise RuntimeError(f"OIDN v2.5.1 patch no longer matches {path}")
             text = text.replace(old, new, 1)
         updated = text.replace("\n", newline).encode("utf-8")
         if updated != original:
@@ -180,6 +200,8 @@ def pre_build(builder, repo, ctx, env: dict[str, str]) -> None:
         required.append(("weights", sentinel))
     if is_on("OIDN_DEVICE_CUDA"):
         required.append(("external/cutlass", "include/cutlass/cutlass.h"))
+    if is_on("OIDN_DEVICE_HIP"):
+        required.append(("external/composable_kernel", "include/ck/config.h.in"))
     for relative, sentinel in required:
         directory = ctx.src_dir / relative
         if relative == "weights" and not (directory / sentinel).is_file():

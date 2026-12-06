@@ -569,17 +569,24 @@ CUDA builds require CUDA Toolkit 12.8+ and CMake 3.18+ (3.23.2+ with the Visual
 Studio generator). Metal requires CMake 3.21+ and Xcode 15+. Python 3 and Git LFS
 are needed for source preparation. The recipe checks Git LFS before fetching
 missing weights and reports a clear error if unavailable. It initializes only
-missing required submodules (`weights` and, for CUDA, `external/cutlass`),
+missing required submodules (`weights`, `external/cutlass` for CUDA, and
+`external/composable_kernel` for HIP),
 preserves populated checkouts, and stops with a recovery command if weights
 are still LFS pointers.
 For Linux builds from a network source tree, put `build_root` on a local disk.
-For a Clang 20/libc++ stack on x86_64, set `build_oidn=false` in the selected
-user config: NVCC rejects that toolchain combination. To build OIDN with this
-toolchain, create a separate stack configuration with `use_libcxx=false` and
-its own build root and install prefix. Keep the existing libc++ prefix's ABI.
+For CUDA OIDN with Clang 20 on x86_64, use a separate stack configuration
+with `use_libcxx=false` and its own build root and install prefix.
 [NVIDIA documents libc++ support starting with CUDA 13.4 and Clang/libc++ 22+](https://docs.nvidia.com/cuda/cuda-installation-guide-linux/index.html#host-compiler-support-policy).
 That newer toolchain path is not validated here; this recipe's existing static
 CUDA guard still rejects the libc++ path.
+
+For an AMD GPU on Linux, set `OIDN_DEVICE_CUDA=false` and
+`OIDN_DEVICE_HIP=true` in the OIDN repo override. Set `ROCM_PATH` and
+`OIDN_DEVICE_HIP_COMPILER` for ROCm installations outside the SDK defaults.
+`OIDN_HIP_GPU_TARGETS` accepts a comma-separated list of GPU architectures.
+The recipe forwards the core's C++ standard library selection to the HIP
+module. With static linkage selected, HIP uses OIDN's hybrid build with a
+static API archive and shared core and device libraries.
 
 For POSIX ASAN builds, the recipe defaults `ASAN_OPTIONS` to `detect_leaks=0`
 for configure/build/install subprocesses so ASAN Python can be queried and

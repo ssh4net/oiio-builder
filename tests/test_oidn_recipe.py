@@ -186,6 +186,21 @@ class OidnRecipeTests(unittest.TestCase):
                                    env={}, dry_run=True)
             self.assertEqual(list(root.iterdir()), [])
 
+    def test_hip_preparation_fetches_composable_kernel_without_cutlass(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(oidn, "run") as run:
+            root = Path(tmp)
+            builder = SimpleNamespace(
+                dry_run=True,
+                _repo_cmake_defaults_args=Mock(return_value=["-DOIDN_DEVICE_CUDA=ON"]),
+                _repo_cmake_user_override_args=Mock(
+                    return_value=["-DOIDN_DEVICE_CUDA=OFF", "-DOIDN_DEVICE_HIP=ON"]),
+            )
+            oidn.pre_build(builder, SimpleNamespace(cmake_args=[]), SimpleNamespace(src_dir=root), {})
+            run.assert_called_once_with(
+                ["git", "-C", str(root), "submodule", "update", "--init", "--", "external/composable_kernel"],
+                env={}, dry_run=True,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
